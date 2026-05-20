@@ -35,8 +35,6 @@ from resources.displayInterpolationWindow import displayInterpolationWindow
 from resources.defineSamplingWindow import defineSamplingWindow
 from resources.displaySamplingWindow import displaySamplingWindow
 
-from resources.CustomQTableWidget import CustomQTableWidget
-
 from resources.importDataWindow import importDataWindow
 
 from resources.defineRandomSeriesWindow import defineRandomSeriesWindow

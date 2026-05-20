@@ -2,7 +2,6 @@ from resources.qt_compat import *
 
 import sys
 import numpy as np
-import pandas as pd
 
 import matplotlib
 matplotlib.use("QtAgg")

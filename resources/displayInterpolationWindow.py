@@ -12,7 +12,7 @@ from matplotlib.lines import Line2D
 from .misc import *
 from .CustomQTableWidget import CustomQTableWidget 
 from .interactivePlot import interactivePlot
-from .defineInterpolationWindow import defineInterpolationWindow
+from .util.interpolation import age_model_profile, defineInterpolationFunctions
 
 #=========================================================================================
 class displayInterpolationWindow(QWidget):
@@ -94,16 +94,16 @@ class displayInterpolationWindow(QWidget):
         self.pointersPlot_axGradient.line_points_pairs = []
         self.interactive_pointersPlot.axs.append(self.pointersPlot_axGradient)
 
-        X2CoordsValues = np.linspace(self.X2Coords[0], self.X2Coords[-1], 100)
-
-        (f_1to2, f_2to1) = defineInterpolationWindow.defineInterpolationFunctions(self.X1Coords, self.X2Coords, interpolationMode='Linear')
-        gradientLinear = np.gradient(X2CoordsValues, f_2to1(X2CoordsValues)).astype(np.float32)      # to avoid unnecessary precision
+        profile = age_model_profile(self.X1Coords, self.X2Coords, 'Linear')
+        X2CoordsValues = profile['x2Values']
+        gradientLinear = profile['gradient'].astype(np.float32)
         line1, = self.pointersPlot_axGradient.plot(X2CoordsValues, gradientLinear, color='darkorange', lw=1, label='Linear')
         legendHandle = Line2D([0], [0], color='darkorange', label='Linear')
         legendHandles.append(legendHandle)
 
-        (f_1to2, f_2to1) = defineInterpolationWindow.defineInterpolationFunctions(self.X1Coords, self.X2Coords, interpolationMode='PCHIP')
-        gradientPCHIP = np.gradient(X2CoordsValues, f_2to1(X2CoordsValues)).astype(np.float32)       # to avoid unnecessary precision
+        profile = age_model_profile(self.X1Coords, self.X2Coords, 'PCHIP')
+        X2CoordsValues = profile['x2Values']
+        gradientPCHIP = profile['gradient'].astype(np.float32)
         line2, = self.pointersPlot_axGradient.plot(X2CoordsValues, gradientPCHIP, color='darkorange', linestyle='dashed', lw=1, label='PCHIP')
         legendHandle = Line2D([0], [0], color='darkorange', linestyle='dashed', label='PCHIP')
         legendHandles.append(legendHandle)

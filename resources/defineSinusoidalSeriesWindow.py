@@ -12,6 +12,7 @@ from matplotlib.backends.backend_qtagg import FigureCanvasQTAgg as FigureCanvas
 
 from .misc import *
 from .interactivePlot import interactivePlot
+from .wiggle.series import sinusoidal
 
 #=========================================================================================
 for key in plt.rcParams.keys():
@@ -196,12 +197,7 @@ class defineSinusoidalSeriesWindow(QWidget):
         QLineEdit_check(self.noise_input, 0.2)
         noise = float(self.noise_input.text())
 
-        x = np.linspace(self.xstart, self.xend, self.nbPts)
-        y = a1*np.sin(2*np.pi*f1*x + p1) + a2*np.sin(2*np.pi*f2*x + p2)
-        if noise > 0:
-            y += np.random.normal(0, noise, len(x))
-
-        series = pd.Series(y, index=x)
+        series = sinusoidal(self.xstart, self.xend, self.nbPts, a1, f1, p1, a2, f2, p2, noise)
         self.index, self.values = series.index, series.values
 
         #=== Update HTML formula

@@ -7,6 +7,7 @@ from matplotlib.backends.backend_qtagg import FigureCanvasQTAgg as FigureCanvas
 
 from .misc import *
 from .interactivePlot import interactivePlot
+from .wiggle.series import moving_average
 
 import sys
 import datetime
@@ -165,16 +166,7 @@ class defineFilterWindow(QWidget):
         self.interactive_plot.fig.canvas.setFocus()
 
     #---------------------------------------------------------------------------------------------
-    @staticmethod
-    def moving_average(series, window_size=5):
-        if window_size == 1:
-            result_series = series
-        else:
-            half_window = window_size // 2
-            result_values = np.convolve(series.values, np.ones(window_size), 'valid') / window_size
-            adjusted_index = series.index[half_window: -half_window]
-            result_series = pd.Series(result_values, index=adjusted_index)
-        return result_series
+    moving_average = staticmethod(moving_average)
 
     #---------------------------------------------------------------------------------------------
     def saveFilter(self):

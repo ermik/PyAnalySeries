@@ -13,7 +13,7 @@ from matplotlib.ticker import LogLocator, FuncFormatter
 from .misc import *
 from .CustomQTableWidget import CustomQTableWidget 
 from .interactivePlot import interactivePlot
-from .defineInterpolationWindow import defineInterpolationWindow
+from .util.interpolation import defineInterpolationFunctions
 
 #=========================================================================================
 for key in plt.rcParams.keys():
@@ -209,7 +209,7 @@ class displaySingleSeriesWindow(QWidget):
             XOriginal = seriesDict['XOriginal']
             X1Coords = seriesDict['X1Coords']
             X2Coords = seriesDict['X2Coords']
-            (f_1to2, f_2to1) = defineInterpolationWindow.defineInterpolationFunctions(X1Coords, X2Coords, interpolationMode=interpolationMode)
+            (f_1to2, f_2to1) = defineInterpolationFunctions(X1Coords, X2Coords, interpolationMode=interpolationMode)
 
             second_xaxis = ax.secondary_xaxis('top', functions=(f_1to2, f_2to1))
             second_xaxis.tick_params(labelrotation=30)

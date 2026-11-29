@@ -1,3 +1,5 @@
+from datetime import date
+
 import numpy as np
 import pandas as pd
 
@@ -32,6 +34,22 @@ SOLUTION_REFERENCES = {
     "Laskar2004": 'Laskar, J., Robutel, P., Joutel, F., Gastineau, M., Correia, A. C., & Levrard, B. (2004). A long-term numerical solution for the insolation quantities of the Earth. Astronomy & Astrophysics, 428(1), 261-285.',
     "Laskar2010": 'Laskar, J., Fienga, A., Gastineau, M., Manche, H. (2011). A new orbital solution for the long-term motion of the Earth. Astronomy & Astrophysics, 532, A89.',
 }
+
+TROPICAL_YEAR_DAYS = 365.2425
+
+
+def calendar_mean_longitude(month, day):
+    """Return mean longitude from the conventional 21 March reference."""
+    if int(month) != month or int(day) != day:
+        raise ValueError("Calendar month and day must be integers.")
+    try:
+        selected = date(2001, int(month), int(day))
+    except ValueError as error:
+        raise ValueError(f"Invalid calendar date: {month}/{day}.") from error
+    elapsed = (selected - date(2001, 3, 21)).days
+    if elapsed < 0:
+        elapsed += TROPICAL_YEAR_DAYS
+    return elapsed / TROPICAL_YEAR_DAYS * 2 * np.pi
 
 
 def get_solution_limits_kyr(solution: str):
@@ -142,10 +160,33 @@ def compute_insolation_astro_series(
         solution
     """
 
-    validate_plot_type_solution(plot_type, solution)
-
-    deg_to_rad = np.pi / 180.0
     t_kyr, index = build_time_vector(t_start, t_end, t_step, time_unit)
+    values, ylabel, short_name = insolation_at_times(plot_type, solution, t_kyr, solar_constant,
+                                                     latitude, true_longitude1, true_longitude2)
+    series = pd.Series(values, index=index)
+
+    return {
+        "index": index,
+        "values": values,
+        "ylabel": ylabel,
+        "short_name": short_name,
+        "series": series,
+        "plot_type": plot_type,
+        "solution": solution,
+    }
+
+
+def insolation_at_times(plot_type, solution, t_kyr, solar_constant=1365., latitude=65.,
+                        true_longitude1=90., true_longitude2=180., precession_phase=0.,
+                        season_mode='longitude', month1=6, day1=21, month2=9, day2=21):
+    validate_plot_type_solution(plot_type, solution)
+    if not np.isfinite(precession_phase):
+        raise ValueError("Precession phase must be finite.")
+    if season_mode not in ('longitude', 'calendar'):
+        raise ValueError(f"Unknown season mode: {season_mode}")
+    t_kyr = np.asarray(t_kyr)
+    deg_to_rad = np.pi / 180.
+    phase = precession_phase * deg_to_rad
     check_time_range(solution, t_kyr)
 
     astro_params = get_astro_params(solution)
@@ -161,12 +202,14 @@ def compute_insolation_astro_series(
         short_name = "Obliquity [degrees]"
 
     elif plot_type == "Precession angle":
-        values = astro_params.precession_angle(t_kyr) / deg_to_rad
+        values = np.mod(astro_params.precession_angle(t_kyr) + phase, 2 * np.pi) / deg_to_rad
         ylabel = "Precession angle [degrees]"
         short_name = "Precession angle [degrees]"
 
     elif plot_type == "Precession parameter":
-        values = astro_params.precession_parameter(t_kyr)
+        values = astro_params.eccentricity(t_kyr) * np.sin(
+            astro_params.precession_angle(t_kyr) + phase
+        )
         ylabel = "Precession parameter"
         short_name = "Precession parameter"
 
@@ -178,13 +221,17 @@ def compute_insolation_astro_series(
         lat_rad = latitude * deg_to_rad
         lon1_rad = true_longitude1 * deg_to_rad
         lon2_rad = true_longitude2 * deg_to_rad
+        mean_lon1 = calendar_mean_longitude(month1, day1) if season_mode == 'calendar' else None
+        mean_lon2 = calendar_mean_longitude(month2, day2) if season_mode == 'calendar' else None
 
         if lon2_rad < lon1_rad:
             lon2_rad += 2 * np.pi
 
         if plot_type == "Daily insolation":
-            values = solar_constant * inso.inso_dayly_radians(
-                lon1_rad, lat_rad, obl, ecc, pre
+            values = solar_constant * (
+                inso.inso_dayly_time_radians(mean_lon1, lat_rad, obl, ecc, pre)
+                if season_mode == 'calendar'
+                else inso.inso_dayly_radians(lon1_rad, lat_rad, obl, ecc, pre)
             )
             ylabel = "Insolation [W/m2]"
             short_name = "Daily insolation [W/m2]"
@@ -192,8 +239,14 @@ def compute_insolation_astro_series(
         elif plot_type == "Integrated insolation between 2 true longitudes":
             values = np.empty(len(t_kyr))
             for i in range(len(t_kyr)):
-                values[i] = solar_constant * inso.inso_mean_radians(
-                    lon1_rad, lon2_rad, lat_rad, obl[i], ecc[i], pre[i]
+                values[i] = solar_constant * (
+                    inso.inso_mean_time_radians(
+                        mean_lon1, mean_lon2, lat_rad, obl[i], ecc[i], pre[i]
+                    )
+                    if season_mode == 'calendar'
+                    else inso.inso_mean_radians(
+                        lon1_rad, lon2_rad, lat_rad, obl[i], ecc[i], pre[i]
+                    )
                 )
             ylabel = "Insolation [W/m2]"
             short_name = "Integrated insolation [W/m2]"
@@ -219,17 +272,7 @@ def compute_insolation_astro_series(
         else:
             raise ValueError(f'Unknown plot type "{plot_type}".')
 
-    series = pd.Series(values, index=index)
-
-    return {
-        "index": index,
-        "values": values,
-        "ylabel": ylabel,
-        "short_name": short_name,
-        "series": series,
-        "plot_type": plot_type,
-        "solution": solution,
-    }
+    return values, ylabel, short_name
 
 
 def build_history(plot_type: str, solution: str, solar_constant: float, latitude: float,

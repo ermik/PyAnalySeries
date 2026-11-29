@@ -7,14 +7,13 @@ from matplotlib.backends.backend_qtagg import FigureCanvasQTAgg as FigureCanvas
 
 from .misc import *
 from .interactivePlot import interactivePlot
+from .wiggle.series import sampling
 
 import sys
 import datetime
 import numpy as np
 import pandas as pd
 
-from scipy import interpolate
-from scipy.integrate import fixed_quad
 
 #=========================================================================================
 for key in plt.rcParams.keys():
@@ -315,77 +314,7 @@ class defineSamplingWindow(QWidget):
         self.interactive_plot.fig.canvas.setFocus()
 
     #----------------------------------------------------------------------------------
-    @staticmethod
-    def sampling(series, sampling_index, kind="linear", integrated=False, ax=None, quad_points=20):
-        """
-        Interpolates or integrates a time series on specified sampled points.
-    
-        Parameters:
-            series (pd.Series): Time series with index as x-values.
-            sampling_index (np.ndarray): Points where values are interpolated or integrated.
-            kind (str): Interpolation type ('linear', 'cubic', etc.).
-            integrated (bool): If True, use integration-based sampling.
-            ax (matplotlib axis, optional): For visualizing integration intervals.
-            quad_points (int): Number of points for fixed quadrature if integrated=True.
-    
-        Returns:
-            pd.Series: Sampled values at specified indices.
-        """
-    
-        # Remove duplicate indices and keep the mean
-        series = series.groupby(series.index).mean()
-    
-        # Restrict to range of data
-        x_min, x_max = series.index.min(), series.index.max()
-        sampling_index = np.array(sampling_index)                           # convert list to numpy array
-        valid_sampling_index = sampling_index[(sampling_index >= x_min) & (sampling_index <= x_max)]
-    
-        if not integrated:
-            # Standard interpolation
-            result_series = pd.Series(index=valid_sampling_index, dtype=float)
-            result_series = result_series.combine_first(series).sort_index()
-            result_series = result_series.interpolate(method=kind, limit_direction="both")
-            return result_series.loc[valid_sampling_index]
-        else:
-            # Integrated interpolation using fixed_quad
-            interpolator = interpolate.interp1d(series.index, series.values, kind=kind, fill_value="extrapolate")
-  
-            # Compute midpoints between valid sampled points
-            mids = (valid_sampling_index[1:] + valid_sampling_index[:-1]) / 2
-
-            # Compute extended edges for first and last interval
-            first_edge = valid_sampling_index[0] - (mids[0] - valid_sampling_index[0])
-            last_edge = valid_sampling_index[-1] + (valid_sampling_index[-1] - mids[-1])
-            
-            # Combine all edges
-            edges = [first_edge] + list(mids) + [last_edge]
-            result_index = valid_sampling_index  # Each interval is associated with a sampled point
- 
-            # Create full list of intervals and associated result index
-            intervals = []
-            filtered_index = []
-            
-            for i in range(len(result_index)):
-                a = edges[i]
-                b = edges[i + 1]
-            
-                if a >= x_min and b <= x_max:
-                    intervals.append((a, b))
-                    filtered_index.append(result_index[i])
-
-            # Perform integration
-            integrated_values = []
-            for (a, b) in intervals:
-                integral_value, _ = fixed_quad(interpolator, a, b, n=quad_points)
-                mean_value = integral_value / (b - a)
-                integrated_values.append(mean_value)
-            
-                # Optional: visualize integration interval
-                if ax is not None:
-                    line1 = ax.axvline(a, color="blue", linestyle="--", alpha=0.4, lw=0.5)
-                    line2 = ax.axvline(b, color="blue", linestyle="--", alpha=0.4, lw=0.5)
-    
-            return pd.Series(data=integrated_values, index=filtered_index)
+    sampling = staticmethod(sampling)
 
     #---------------------------------------------------------------------------------------------
     def saveSampling(self):

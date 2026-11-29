@@ -16,7 +16,7 @@ from matplotlib.backends.backend_qtagg import FigureCanvasQTAgg as FigureCanvas
 from matplotlib.patches import ConnectionPatch
 from matplotlib.lines import Line2D
 
-from scipy import interpolate
+from .util.interpolation import age_model_profile, defineInterpolationFunctions
 
 #=========================================================================================
 for key in plt.rcParams.keys():
@@ -345,7 +345,7 @@ class defineInterpolationWindow(QWidget):
         
         self.axsInterp.set_visible(True)
 
-        f_1to2, f_2to1 = self.defineInterpolationFunctions(self.X1Coords, self.X2Coords, interpolationMode=self.interpolationMode)
+        f_1to2, f_2to1 = defineInterpolationFunctions(self.X1Coords, self.X2Coords, interpolationMode=self.interpolationMode)
 
         if self.second_xaxis: self.second_xaxis.remove()
         self.second_xaxis = self.axsInterp.secondary_xaxis('top', functions=(f_1to2, f_2to1))
@@ -391,16 +391,16 @@ class defineInterpolationWindow(QWidget):
         self.pointersPlot_axGradient.line_points_pairs = []
         self.interactive_pointersPlot.axs.append(self.pointersPlot_axGradient)
 
-        X2CoordsValues = np.linspace(self.X2Coords[0], self.X2Coords[-1], 100)
-
-        f_1to2, f_2to1 = self.defineInterpolationFunctions(self.X1Coords, self.X2Coords, interpolationMode='Linear')
-        gradientLinear = np.gradient(X2CoordsValues, f_2to1(X2CoordsValues)).astype(np.float32)      # to avoid unnecessary precision
+        profile = age_model_profile(self.X1Coords, self.X2Coords, 'Linear')
+        X2CoordsValues = profile['x2Values']
+        gradientLinear = profile['gradient'].astype(np.float32)
         line1, = self.pointersPlot_axGradient.plot(X2CoordsValues, gradientLinear, color='darkorange', lw=1, label='Linear')
         legendHandle = Line2D([0], [0], color='darkorange', label='Linear')
         legendHandles.append(legendHandle)
 
-        f_1to2, f_2to1 = self.defineInterpolationFunctions(self.X1Coords, self.X2Coords, interpolationMode='PCHIP')
-        gradientPCHIP = np.gradient(X2CoordsValues, f_2to1(X2CoordsValues)).astype(np.float32)       # to avoid unnecessary precision
+        profile = age_model_profile(self.X1Coords, self.X2Coords, 'PCHIP')
+        X2CoordsValues = profile['x2Values']
+        gradientPCHIP = profile['gradient'].astype(np.float32)
         line2, = self.pointersPlot_axGradient.plot(X2CoordsValues, gradientPCHIP, color='darkorange', linestyle='dashed', lw=1, label='PCHIP')
         legendHandle = Line2D([0], [0], color='darkorange', linestyle='dashed', label='PCHIP')
         legendHandles.append(legendHandle)
@@ -821,37 +821,6 @@ class defineInterpolationWindow(QWidget):
             self.updateConnections()
 
     #---------------------------------------------------------------------------------------------
-    @staticmethod
-    def safe_PchipInterpolator(X1Coords, X2Coords):
-        f_pchip = interpolate.PchipInterpolator(X1Coords, X2Coords, extrapolate=False)
-    
-        def extrapolated_func(x):
-            if x < X1Coords[0]:
-                slope = (X2Coords[1] - X2Coords[0]) / (X1Coords[1] - X1Coords[0])
-                return X2Coords[0] + slope * (x - X1Coords[0])
-            elif x > X1Coords[-1]:
-                slope = (X2Coords[-1] - X2Coords[-2]) / (X1Coords[-1] - X1Coords[-2])
-                return X2Coords[-1] + slope * (x - X1Coords[-1])
-            else:
-                return f_pchip(x)
-    
-        return np.vectorize(extrapolated_func, otypes=[float])  
-
-    #---------------------------------------------------------------------------------------------
-    @staticmethod
-    def defineInterpolationFunctions(X1Coords, X2Coords, interpolationMode='Linear'):
-        if interpolationMode == 'Linear':
-            f_1to2 = interpolate.interp1d(X1Coords, X2Coords, kind='linear', fill_value='extrapolate')
-            f_2to1 = interpolate.interp1d(X2Coords, X1Coords, kind='linear', fill_value='extrapolate')
-        elif interpolationMode == 'PCHIP':
-            #f_1to2 = interpolate.PchipInterpolator(X1Coords, X2Coords, extrapolate=True)
-            #f_2to1 = interpolate.PchipInterpolator(X2Coords, X1Coords, extrapolate=True)
-            f_1to2 = defineInterpolationWindow.safe_PchipInterpolator(X1Coords, X2Coords)
-            f_2to1 = defineInterpolationWindow.safe_PchipInterpolator(X2Coords, X1Coords)
-
-        return (f_1to2, f_2to1)
-
-    #---------------------------------------------------------------------------------------------
     def saveInterpolation(self):
 
         if len(self.X1Coords) < 2: 
@@ -889,7 +858,7 @@ class defineInterpolationWindow(QWidget):
         if interpolation_Id is None:
             return
 
-        f_1to2, f_2to1 = self.defineInterpolationFunctions(self.X1Coords, self.X2Coords, interpolationMode=self.interpolationMode)
+        f_1to2, f_2to1 = defineInterpolationFunctions(self.X1Coords, self.X2Coords, interpolationMode=self.interpolationMode)
 
         #series_interpolated = pd.Series(self.Y2, index=f_2to1(self.X2))
 

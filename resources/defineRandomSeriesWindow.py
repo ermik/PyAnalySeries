@@ -12,6 +12,7 @@ from matplotlib.backends.backend_qtagg import FigureCanvasQTAgg as FigureCanvas
 
 from .misc import *
 from .interactivePlot import interactivePlot
+from .wiggle.series import random_series
 
 #=========================================================================================
 for key in plt.rcParams.keys():
@@ -158,10 +159,7 @@ class defineRandomSeriesWindow(QWidget):
         QLineEdit_check(self.maxVal_input, 10.0)
         self.maxVal =  float(self.maxVal_input.text())
 
-        x = np.linspace(self.xstart, self.xend, self.nbPts)
-        y = np.random.uniform(self.minVal,self.maxVal, self.nbPts)
-
-        series = pd.Series(y, index=x)
+        series = random_series(self.xstart, self.xend, self.nbPts, self.minVal, self.maxVal)
 
         self.index = series.index
         self.values = series.values

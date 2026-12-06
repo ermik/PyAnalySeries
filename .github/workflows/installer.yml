@@ -71,7 +71,7 @@ jobs:
         run: |
           QT_IFW_DIR="${{ github.workspace }}/tools/qt-ifw"
           mkdir -p "$QT_IFW_DIR"
-          echo "install_dir=$QT_IFW_DIR" >> $GITHUB_OUTPUT
+          echo "install_dir=$QT_IFW_DIR" >> "$GITHUB_OUTPUT"
 
       - name: Cache Qt Installer Framework (IFW)
         id: qt_cache
@@ -124,7 +124,7 @@ jobs:
       - name: Define installer staging directory
         id: staging
         run: |
-          STAGING_DIR="$RUNNER_TEMP/staging"
+          STAGING_DIR="${{ runner.temp }}/staging"
           PACKAGE_DIR="$STAGING_DIR/packages/${{ env.INSTALLER_PACKAGE }}"
 
           mkdir -p "$STAGING_DIR/config" "$PACKAGE_DIR/data" "$PACKAGE_DIR/meta"
@@ -154,3 +154,36 @@ jobs:
             installer/package.xml > "$PACKAGE_DIR/meta/package.xml"
           xmlstarlet ed -P -u '/Installer/Version' -v "$RELEASE_VERSION" \
             installer/config.xml > "$STAGING_DIR/config/config.xml"
+
+      # Build and publish
+
+      - name: Define destination for build output
+        id: build_output
+        run: |
+          OUTPUT_DIR="${{ runner.temp }}/build"
+          mkdir -p "$OUTPUT_DIR"
+          echo "path=$OUTPUT_DIR" >> "$GITHUB_OUTPUT"
+
+      - name: Build
+        id: build
+        env:
+          QT_IFW_DIR: ${{ steps.qt.outputs.install_dir }}
+          STAGING_DIR: ${{ steps.staging.outputs.staging_dir }}
+          INSTALLER_BASENAME: PyAnalySeries-${{ steps.release.outputs.version }}-${{ matrix.target }}
+        working-directory: ${{ steps.build_output.outputs.path }}
+        run: |
+          "$QT_IFW_DIR/bin/binarycreator" --offline-only \
+            --template "$QT_IFW_DIR/bin/installerbase" \
+            --config "$STAGING_DIR/config/config.xml" \
+            --packages "$STAGING_DIR/packages" \
+            "$INSTALLER_BASENAME.run"
+
+          tar -czf "$INSTALLER_BASENAME.tar.gz" "$INSTALLER_BASENAME.run"
+          echo "archive=$PWD/$INSTALLER_BASENAME.tar.gz" >> "$GITHUB_OUTPUT"
+
+      - name: Upload installer
+        uses: actions/upload-artifact@v7
+        with:
+          path: ${{ steps.build.outputs.archive }}
+          if-no-files-found: error
+          archive: false

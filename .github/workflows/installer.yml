@@ -21,6 +21,9 @@ jobs:
         uses: actions/checkout@v7
         with:
           fetch-tags: true
+          sparse-checkout: |
+            installer
+            resources
 
       - name: Define build variables # currently focused on versioning strategy
         id: vars # name of this container used in later steps to access variables

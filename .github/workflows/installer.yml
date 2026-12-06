@@ -48,19 +48,6 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y libqt6gui6t64 xmlstarlet
 
-      - name: Render installer metadata
-        id: metadata
-        env:
-          VERSION: ${{ steps.vars.outputs.version }}
-        run: |
-          METADATA_DIR="$RUNNER_TEMP/installer-metadata"
-          mkdir -p "$METADATA_DIR"
-          
-          RELEASE_DATE=$(date -u +%F)
-          xmlstarlet ed -P -u '/Package/Version' -v "$VERSION" -u '/Package/ReleaseDate' -v "$RELEASE_DATE" \
-            installer/package.xml > "$METADATA_DIR/package.xml"
-          xmlstarlet ed -P -u '/Installer/Version' -v "$VERSION" \
-
       - name: Cache Qt Installer Framework
         id: cache_qt_ifw
         uses: actions/cache@v6

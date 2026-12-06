@@ -1,0 +1,43 @@
+name: Build PyAnalySeries installer
+on: workflow_dispatch
+permissions:
+  contents: read
+jobs:
+  build:
+    strategy:
+      # defines the build machines and target binary distributions
+      matrix:
+        include:
+          - os: ubuntu-24.04
+            target: linux-x64
+    
+    runs-on: ${{ matrix.os }}
+
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v7
+        with:
+          fetch-tags: true
+
+      - name: Define build variables
+        id: vars # name of this container used in later steps to access variables
+        env:
+          INSTALLER_TARGET: ${{ matrix.target }}
+        shell: bash
+        run: |
+          GIT_TAG=$(git describe --tags --exact-match HEAD 2>/dev/null) || GIT_TAG=""
+
+          if [[ -n "$GIT_TAG" ]]; then
+            INSTALLER_VERSION=$(tr '/' '-' <<< "$GIT_TAG")
+          else
+            BUILD_DATE=$(date -u +%Y%m%d)
+            BUILD_TIME=$(date -u +%H%M%SZ)
+            INSTALLER_VERSION="dev-$BUILD_DATE-$BUILD_TIME"
+          fi
+
+          echo "basename=PyAnalySeries-$INSTALLER_VERSION-$INSTALLER_TARGET" >> "$GITHUB_OUTPUT"
+
+      - name: Install build dependencies
+        run: |
+          sudo apt-get update
+          

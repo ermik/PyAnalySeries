@@ -26,6 +26,34 @@ jobs:
             installer
             resources
 
+      - name: Determine versioning information
+        shell: bash
+        run: |
+          # Use single timestamp for all variables
+          read -r BUILD_DATE BUILD_TIME RELEASE_DATE < <(date -u '+%Y%m%d %H%M%S %F')
+
+          if [[ "$GITHUB_REF_TYPE" == tag ]]; then
+            GIT_TAG="$GITHUB_REF_NAME"
+          else
+            GIT_TAG=$(git describe --tags --exact-match HEAD 2>/dev/null) || GIT_TAG=""
+          fi
+
+          if [[ -n "$GIT_TAG" ]]; then
+            VERSION=${GIT_TAG#v}
+          else
+            VERSION="$BUILD_DATE.$BUILD_TIME"
+          fi
+
+          if [[ ! "$VERSION" =~ ^[0-9]+([.-][0-9]+)*$ ]]; then
+            echo "Version not valid for Qt manifest: $VERSION" >&2
+            exit 1
+          fi
+
+          {
+            echo "VERSION=$VERSION"
+            echo "RELEASE_DATE=$RELEASE_DATE"
+          } >> "$GITHUB_ENV"
+
       # Libs and tools
 
       - name: Install build dependencies
@@ -89,3 +117,12 @@ jobs:
           tar -xjf micromamba.tar.bz2 --strip-components=1 \
             -C "${{ steps.micromamba.outputs.install_dir }}" \
             bin/micromamba info/licenses
+
+      # Stage for build
+
+      - name: Define installer staging directory
+        id: staging
+        run: |
+          STAGING_DIR="$RUNNER_TEMP/installer"
+          mkdir -p "$STAGING_DIR"
+          echo "staging_dir=$STAGING_DIR" >> "$GITHUB_OUTPUT"

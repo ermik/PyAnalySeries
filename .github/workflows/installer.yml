@@ -3,8 +3,6 @@ on: workflow_dispatch
 permissions:
   contents: read
 env:
-  QT_IFW_VERSION: '4.8.1'
-  MICROMAMBA_VERSION: '2.10.0-0'
   INSTALLER_PACKAGE: 'io.github.paleoipsl.PyAnalySeries'
 jobs:
   build:
@@ -14,6 +12,12 @@ jobs:
         include:
           - os: ubuntu-24.04
             target: linux-x64
+            qt_ifw_archive: linux_x64/ifw/tools_ifw_411/qt.tools.ifw.411/4.11.0-0-202603231357ifw-linux-x64.7z
+            micromamba_archive: 2.10.0-0/micromamba-linux-64.tar.bz2
+          - os: ubuntu-24.04-arm
+            target: linux-arm64
+            qt_ifw_archive: linux_arm64/ifw/tools_ifw_411/qt.tools.ifw.411/4.11.0-0-202603231357ifw-linux-arm64.7z
+            micromamba_archive: 2.10.0-0/micromamba-linux-aarch64.tar.bz2
 
     runs-on: ${{ matrix.os }}
 
@@ -61,6 +65,7 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
+            7zip \
             libqt6gui6t64 \
             xmlstarlet
 
@@ -80,17 +85,14 @@ jobs:
           path: |
             ${{ steps.qt.outputs.install_dir }}/bin/binarycreator
             ${{ steps.qt.outputs.install_dir }}/bin/installerbase
-          key: qt-ifw-${{ env.QT_IFW_VERSION }}-${{ matrix.os }}-${{ matrix.target }}
+          key: qt-ifw-${{ matrix.os }}-${{ matrix.qt_ifw_archive }}
 
       - name: Download and prepare Qt Installer Framework (IFW) for packaging
         if: steps.qt_cache.outputs.cache-hit != 'true'
         working-directory: ${{ runner.temp }}
         run: |
-          curl -fsSL "https://download.qt.io/archive/qt-installer-framework/$QT_IFW_VERSION/QtInstallerFramework-linux-x64-$QT_IFW_VERSION.run" -o qt-installer.run
-          chmod +x qt-installer.run
-          QT_QPA_PLATFORM=offscreen ./qt-installer.run \
-            --root "${{ steps.qt.outputs.install_dir }}" \
-            --accept-licenses --accept-messages --confirm-command install
+          curl -fsSL "https://download.qt.io/online/qtsdkrepository/${{ matrix.qt_ifw_archive }}" -o qt-ifw.7z
+          7z x -o"${{ steps.qt.outputs.install_dir }}" qt-ifw.7z bin/binarycreator bin/installerbase
 
       # Micromamba
 
@@ -108,13 +110,13 @@ jobs:
           path: |
             ${{ steps.micromamba.outputs.install_dir }}/micromamba
             ${{ steps.micromamba.outputs.install_dir }}/licenses
-          key: micromamba-${{ env.MICROMAMBA_VERSION }}-${{ matrix.os }}-${{ matrix.target }}
+          key: micromamba-${{ matrix.os }}-${{ matrix.micromamba_archive }}
 
       - name: Download and prepare Micromamba for packaging
         if: steps.cache_micromamba.outputs.cache-hit != 'true'
         working-directory: ${{ runner.temp }}
         run: |
-          curl -fsSL "https://github.com/mamba-org/micromamba-releases/releases/download/$MICROMAMBA_VERSION/micromamba-linux-64.tar.bz2" -o micromamba.tar.bz2
+          curl -fsSL "https://github.com/mamba-org/micromamba-releases/releases/download/${{ matrix.micromamba_archive }}" -o micromamba.tar.bz2
           tar -xjf micromamba.tar.bz2 --strip-components=1 \
             -C "${{ steps.micromamba.outputs.install_dir }}" \
             bin/micromamba info/licenses

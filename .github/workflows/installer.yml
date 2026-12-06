@@ -11,6 +11,7 @@ jobs:
   build:
     name: Build installer (${{ matrix.target }})
     strategy:
+      fail-fast: false
       # defines the build machines and target binary distributions
       matrix:
         include:

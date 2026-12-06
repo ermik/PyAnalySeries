@@ -10,7 +10,7 @@ jobs:
         include:
           - os: ubuntu-24.04
             target: linux-x64
-    
+
     runs-on: ${{ matrix.os }}
 
     steps:
@@ -19,25 +19,59 @@ jobs:
         with:
           fetch-tags: true
 
-      - name: Define build variables
+      - name: Define build variables # currently focused on versioning strategy
         id: vars # name of this container used in later steps to access variables
-        env:
-          INSTALLER_TARGET: ${{ matrix.target }}
         shell: bash
         run: |
           GIT_TAG=$(git describe --tags --exact-match HEAD 2>/dev/null) || GIT_TAG=""
 
           if [[ -n "$GIT_TAG" ]]; then
-            INSTALLER_VERSION=$(tr '/' '-' <<< "$GIT_TAG")
+            VERSION=${GIT_TAG#v}
           else
             BUILD_DATE=$(date -u +%Y%m%d)
-            BUILD_TIME=$(date -u +%H%M%SZ)
-            INSTALLER_VERSION="dev-$BUILD_DATE-$BUILD_TIME"
+            BUILD_TIME=$(date -u +%H%M%S)
+            VERSION="$BUILD_DATE.$BUILD_TIME"
           fi
 
-          echo "basename=PyAnalySeries-$INSTALLER_VERSION-$INSTALLER_TARGET" >> "$GITHUB_OUTPUT"
+          if [[ ! "$VERSION" =~ ^[0-9]+([.-][0-9]+)*$ ]]; then
+            echo "Version not valid for Qt manifest: $VERSION" >&2
+            exit 1
+          fi
+
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
 
       - name: Install build dependencies
         run: |
           sudo apt-get update
+          sudo apt-get install -y libqt6gui6t64 xmlstarlet
+
+      - name: Render installer metadata
+        id: metadata
+        env:
+          VERSION: ${{ steps.vars.outputs.version }}
+        run: |
+          METADATA_DIR="$RUNNER_TEMP/installer-metadata"
+          mkdir -p "$METADATA_DIR"
           
+          RELEASE_DATE=$(date -u +%F)
+          xmlstarlet ed -P -u '/Package/Version' -v "$VERSION" -u '/Package/ReleaseDate' -v "$RELEASE_DATE" \
+            installer/package.xml > "$METADATA_DIR/package.xml"
+          xmlstarlet ed -P -u '/Installer/Version' -v "$VERSION" \
+            installer/config.xml > "$METADATA_DIR/config.xml"
+          
+          echo "dir=$METADATA_DIR" >> "$GITHUB_OUTPUT"
+
+      - name: Install Qt Installer Framework
+        working-directory: ${{ runner.temp }}
+        run: |
+          curl -fsSL https://download.qt.io/archive/qt-installer-framework/4.8.1/QtInstallerFramework-linux-x64-4.8.1.run -o qt-installer.run
+          chmod +x qt-installer.run
+          QT_QPA_PLATFORM=offscreen ./qt-installer.run --root "$RUNNER_TEMP/qt" --accept-licenses --accept-messages --confirm-command install
+
+      - name: Download Micromamba for packaging inside the installer
+        working-directory: ${{ runner.temp }}
+        run: |
+          curl -fsSL https://github.com/mamba-org/micromamba-releases/releases/download/2.10.0-0/micromamba-linux-64.tar.bz2 -o micromamba.tar.bz2
+          mkdir micromamba
+          tar --use-compress-program=bzip2 -xf micromamba.tar.bz2 -C micromamba
+

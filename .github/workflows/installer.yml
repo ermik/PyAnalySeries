@@ -26,6 +26,8 @@ jobs:
             installer
             resources
 
+      # Setup
+
       - name: Define build variables
         shell: bash
         env:
@@ -55,13 +57,13 @@ jobs:
       - name: Define build directories
         shell: bash
         run: |
-          STAGING_DIR="$RUNNER_TEMP/installer"
+          STAGING_DIR="${{ runner.temp }}/installer"
           COMPONENT_DIR="$STAGING_DIR/packages/$INSTALLER_PACKAGE"
 
           DATA_DIR="$COMPONENT_DIR/data"
           META_DIR="$COMPONENT_DIR/meta"
 
-          mkdir -p "$STAGING_DIR/config" "$DATA_DIR" "$META_DIR"
+          mkdir -p "$DATA_DIR" "$META_DIR"
 
           {
             echo "STAGING_DIR=$STAGING_DIR"
@@ -69,30 +71,35 @@ jobs:
             echo "META_DIR=$META_DIR"
           } >> "$GITHUB_ENV"
 
+      # Libs and tools
+
       - name: Install build dependencies
         run: |
-          APT_PACKAGES=(libqt6gui6t64 xmlstarlet)
-          if ! sudo apt-get install -y --no-install-recommends "${APT_PACKAGES[@]}"; then
-            sudo apt-get update
-            sudo apt-get install -y --no-install-recommends "${APT_PACKAGES[@]}"
-          fi
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            libqt6gui6t64 \
+            xmlstarlet
 
-      - name: Cache Qt Installer Framework
+      # Qt
+
+      - name: Cache Qt Installer Framework (IFW)
         id: cache_qt_ifw
         uses: actions/cache@v6
         with:
           path: |
-            ${{ runner.temp }}/qt/bin/binarycreator
-            ${{ runner.temp }}/qt/bin/installerbase
+            ${{ runner.temp }}/qt-ifw/bin/binarycreator
+            ${{ runner.temp }}/qt-ifw/bin/installerbase
           key: qt-ifw-${{ env.QT_IFW_VERSION }}-${{ matrix.os }}-${{ matrix.target }}
 
-      - name: Install Qt Installer Framework
+      - name: Install Qt Installer Framework (IFW)
         if: steps.cache_qt_ifw.outputs.cache-hit != 'true'
         working-directory: ${{ runner.temp }}
         run: |
           curl -fsSL "https://download.qt.io/archive/qt-installer-framework/$QT_IFW_VERSION/QtInstallerFramework-linux-x64-$QT_IFW_VERSION.run" -o qt-installer.run
           chmod +x qt-installer.run
-          QT_QPA_PLATFORM=offscreen ./qt-installer.run --root "$RUNNER_TEMP/qt" --accept-licenses --accept-messages --confirm-command install
+          QT_QPA_PLATFORM=offscreen ./qt-installer.run --root "${{ runner.temp }}/qt-ifw" --accept-licenses --accept-messages --confirm-command install
+
+      # Micromamba
 
       - name: Cache Micromamba
         id: cache_micromamba
@@ -105,7 +112,6 @@ jobs:
         if: steps.cache_micromamba.outputs.cache-hit != 'true'
         working-directory: ${{ runner.temp }}
         run: |
-          curl -fsSL "https://github.com/mamba-org/micromamba-releases/releases/download/$MICROMAMBA_VERSION/micromamba-linux-64.tar.bz2" -o micromamba.tar.bz2
           mkdir micromamba
+          curl -fsSL "https://github.com/mamba-org/micromamba-releases/releases/download/$MICROMAMBA_VERSION/micromamba-linux-64.tar.bz2" -o micromamba.tar.bz2
           tar --use-compress-program=bzip2 -xf micromamba.tar.bz2 -C micromamba
-

@@ -6,6 +6,7 @@ env:
   INSTALLER_PACKAGE: 'io.github.paleoipsl.PyAnalySeries'
 jobs:
   build:
+    name: Build installer (${{ matrix.target }})
     strategy:
       # defines the build machines and target binary distributions
       matrix:

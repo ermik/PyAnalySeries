@@ -27,6 +27,7 @@ jobs:
             resources
 
       - name: Determine versioning information
+        id: release
         shell: bash
         run: |
           # Use single timestamp for all variables
@@ -45,14 +46,14 @@ jobs:
           fi
 
           if [[ ! "$VERSION" =~ ^[0-9]+([.-][0-9]+)*$ ]]; then
-            echo "Version not valid for Qt manifest: $VERSION" >&2
+            echo "Formatted version not valid for Qt manifest: $VERSION" >&2
             exit 1
           fi
 
           {
-            echo "VERSION=$VERSION"
-            echo "RELEASE_DATE=$RELEASE_DATE"
-          } >> "$GITHUB_ENV"
+            echo "version=$VERSION"
+            echo "date=$RELEASE_DATE"
+          } >> "$GITHUB_OUTPUT"
 
       # Libs and tools
 
@@ -123,6 +124,33 @@ jobs:
       - name: Define installer staging directory
         id: staging
         run: |
-          STAGING_DIR="$RUNNER_TEMP/installer"
-          mkdir -p "$STAGING_DIR"
-          echo "staging_dir=$STAGING_DIR" >> "$GITHUB_OUTPUT"
+          STAGING_DIR="$RUNNER_TEMP/staging"
+          PACKAGE_DIR="$STAGING_DIR/packages/${{ env.INSTALLER_PACKAGE }}"
+
+          mkdir -p "$STAGING_DIR/config" "$PACKAGE_DIR/data" "$PACKAGE_DIR/meta"
+
+          {
+            echo "staging_dir=$STAGING_DIR"
+            echo "package_dir=$PACKAGE_DIR"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Stage project files
+        env:
+          PACKAGE_DIR: ${{ steps.staging.outputs.package_dir }}
+          MICROMAMBA_DIR: ${{ steps.micromamba.outputs.install_dir }}
+        run: |
+          cp -R "$MICROMAMBA_DIR/." "$PACKAGE_DIR/data"
+          cp -R PyAnalySeries.py resources environment_PyQt6.yml LICENSE "$PACKAGE_DIR/data"
+          cp LICENSE "$PACKAGE_DIR/meta"
+
+      - name: Render xml files
+        env:
+          STAGING_DIR: ${{ steps.staging.outputs.staging_dir }}
+          PACKAGE_DIR: ${{ steps.staging.outputs.package_dir }}
+          RELEASE_DATE: ${{ steps.release.outputs.date }}
+          RELEASE_VERSION: ${{ steps.release.outputs.version }}
+        run: |
+          xmlstarlet ed -P -u '/Package/Version' -v "$RELEASE_VERSION" -u '/Package/ReleaseDate' -v "$RELEASE_DATE" \
+            installer/package.xml > "$PACKAGE_DIR/meta/package.xml"
+          xmlstarlet ed -P -u '/Installer/Version' -v "$RELEASE_VERSION" \
+            installer/config.xml > "$STAGING_DIR/config/config.xml"

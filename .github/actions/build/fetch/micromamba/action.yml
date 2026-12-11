@@ -1,0 +1,90 @@
+name: Fetch Micromamba
+description: |
+  Cache and stage Micromamba and its upstream notices. Micromamba is used as a
+  package expansion tool - when researcher opens the PyAnalySeries binary the
+  Micromamba invocation will replicate the PyAnalySeries environment requirements
+  bundled alongside Python sources. This ensures developer intention stays in
+  sync with what the researcher will receive.
+inputs:
+  version:
+    description: Micromamba release tag.
+    default: '2.10.0-0'
+  cache_dir:
+    description: Absolute directory for the cached Micromamba binary and notices.
+    default: ${{ runner.temp }}/micromamba
+outputs:
+  micromamba_dir:
+    description: Full path to the cached Micromamba binary and notices directory.
+    value: ${{ steps.directory.outputs.micromamba_dir }}
+runs:
+  using: composite
+  steps:
+    - name: Select Micromamba archive
+      id: archive
+      shell: bash
+      env:
+        VERSION: ${{ inputs.version }}
+      run: |
+        BASE_URL='https://github.com/mamba-org/micromamba-releases/releases/download'
+
+        TARGET="$RUNNER_OS-$RUNNER_ARCH"
+        case "$TARGET" in
+          Linux-X64)
+            ARCHIVE_PLATFORM='linux-64'
+            ;;
+          Linux-ARM64)
+            ARCHIVE_PLATFORM='linux-aarch64'
+            ;;
+          macOS-ARM64)
+            ARCHIVE_PLATFORM='osx-arm64'
+            ;;
+          Windows-X64)
+            ARCHIVE_PLATFORM='win-64'
+            ;;
+          *)
+            echo "No Micromamba archive for $TARGET" >&2
+            exit 1
+            ;;
+        esac
+        URL="$BASE_URL/$VERSION/micromamba-$ARCHIVE_PLATFORM.tar.bz2"
+        echo "url=$URL" >> "$GITHUB_OUTPUT"
+
+    - uses: actions/cache@v6
+      id: cache
+      with:
+        path: ${{ inputs.cache_dir }}
+        key: micromamba-tools-${{ runner.os }}-${{ runner.arch }}-${{ steps.archive.outputs.url }}
+
+    - name: Download and extract Micromamba and its notices
+      #
+      # !IMPORTANT!
+      #
+      # This step extracts Micromamba license files alongside the binary itself
+      # as is required by OSS practices. The bundler will then refer to them
+      # as a shared path.
+      #
+      if: steps.cache.outputs.cache-hit != 'true'
+      shell: bash
+      env:
+        ARCHIVE_URL: ${{ steps.archive.outputs.url }}
+        CACHE_DIR: ${{ inputs.cache_dir }}
+        BINARY_PATH: ${{ runner.os == 'Windows' && 'Library/bin/micromamba.exe' || 'bin/micromamba' }}
+      run: |
+        SCRATCH=$(mktemp -d)
+        trap 'rm -rf -- "$SCRATCH"' EXIT
+        cd "$SCRATCH" || exit 1
+        echo "Downloading Micromamba from $ARCHIVE_URL"
+        curl -fsSL "$ARCHIVE_URL" -o micromamba.tar.bz2
+        tar -xjf micromamba.tar.bz2 "$BINARY_PATH" info/licenses
+        mkdir -p "$CACHE_DIR"
+        install -m 755 "$BINARY_PATH" "$CACHE_DIR/"
+        mv info/licenses "$CACHE_DIR/"
+
+    - name: Return Micromamba directory
+      id: directory
+      shell: bash
+      env:
+        CACHE_DIR: ${{ inputs.cache_dir }}
+      run: |
+        test -d "$CACHE_DIR"
+        echo "micromamba_dir=$CACHE_DIR" >> "$GITHUB_OUTPUT"

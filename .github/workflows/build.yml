@@ -1,0 +1,117 @@
+name: Build PyAnalySeries Installers
+on: [workflow_dispatch]
+permissions:
+  contents: read
+
+#
+# This is the core workflow that defines the high-level strategy of packaging
+# the PyAnalySeries project into researcher-facing binaries. Those binaries are
+# installers - not runtimes. This means when the researcher downloads the
+# application it will start by initializing a sandboxed Python environment
+# and fetching all required depenedencies in a self-contained manner.
+#
+# This workflow is defines the "big picture" - the version being released and
+# which platforms it will support.
+#
+# The downstream build workflows and composite actions contain encapsulated logic
+# to help reduce the maintenance burden and enforce isolation of concerns.
+#
+
+jobs:
+  prepare:
+    #
+    # Prepare job is the "root" of the build pipeline. It is meant to contain work
+    # which has to be done "once", like defining which version we are building.
+    #
+    name: Prepare
+    runs-on: ubuntu-24.04
+    outputs:
+      version: ${{ steps.release.outputs.version }}
+      date: ${{ steps.release.outputs.date }}
+    steps:
+      - name: Fetch commit and tags
+        if: github.ref_type != 'tag'
+        uses: actions/checkout@v7
+        with:
+          fetch-tags: true
+          sparse-checkout: '!/*'
+          sparse-checkout-cone-mode: false
+
+      - name: Snapshot version and date
+        #
+        # By default, this step uses the Git tag to define the version of the app. If
+        # the tag is not set on the commit which is being built, a "development"
+        # versioning strategy (date and time) is used instead.
+        #
+        id: release
+        shell: bash
+        run: |
+          read -r VERSION RELEASE_DATE < <(date -u '+%Y%m%d.%H%M%S %F')
+
+          if [[ "$GITHUB_REF_TYPE" == tag ]]; then
+            VERSION=${GITHUB_REF_NAME#v}
+          elif GIT_TAG=$(git describe --tags --exact-match HEAD 2>/dev/null); then
+            VERSION=${GIT_TAG#v}
+          fi
+
+          if [[ ! "$VERSION" =~ ^[0-9]+([.-][0-9]+)*$ ]]; then
+            echo "Formatted version not valid for Qt manifest: $VERSION" >&2
+            exit 1
+          fi
+
+          echo "Building version $VERSION with release date $RELEASE_DATE"
+          {
+            echo "version=$VERSION"
+            echo "date=$RELEASE_DATE"
+          } >> "$GITHUB_OUTPUT"
+
+  #
+  # Jobs that follow are dispatched as parallel - each only 'needs' the 'prepare'
+  # job output so once that is completed the CI system will distribute the work.
+  #
+  # It's important to note that one alternative approach is maintaining a single
+  # build pipeline with conditional steps where a platform-specific action is needed.
+  # However, that creates a very large source file, which only grows as the requirements
+  # evolve.
+  #
+  # Throughout this build pipeline, you will see a lot of "boilerplate" code — code
+  # which repeats over and over again, even though it's almost identical. That repetition
+  # is not a mistake. Rather it is used to lower the cognitive load making system
+  # follow patterns which are easy to recognize and focusing attnetion on "what's different?"
+  #
+
+  linux:
+    needs: prepare
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [ubuntu-24.04, ubuntu-24.04-arm]
+    uses: ./.github/workflows/build-linux.yml
+    with:
+      runner: ${{ matrix.runner }}
+      release_version: ${{ needs.prepare.outputs.version }}
+      release_date: ${{ needs.prepare.outputs.date }}
+
+  macos:
+    needs: prepare
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [macos-15]
+    uses: ./.github/workflows/build-macos.yml
+    with:
+      runner: ${{ matrix.runner }}
+      release_version: ${{ needs.prepare.outputs.version }}
+      release_date: ${{ needs.prepare.outputs.date }}
+
+  windows:
+    needs: prepare
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [windows-2025]
+    uses: ./.github/workflows/build-windows.yml
+    with:
+      runner: ${{ matrix.runner }}
+      release_version: ${{ needs.prepare.outputs.version }}
+      release_date: ${{ needs.prepare.outputs.date }}

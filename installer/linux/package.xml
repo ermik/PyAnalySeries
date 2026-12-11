@@ -1,0 +1,29 @@
+<Package>
+  <DisplayName>PyAnalySeries</DisplayName>
+  <Description>Installs PyAnalySeries and downloads its private Python environment.</Description>
+  <Version>#{RELEASE_VERSION}#</Version>
+  <ReleaseDate>#{RELEASE_DATE}#</ReleaseDate>
+  <ForcedInstallation>true</ForcedInstallation>
+  <Licenses><License name="CeCILL v2.1" file="LICENSE"/></Licenses>
+  <Operations>
+    <Operation name="Execute">
+      <Argument>@TargetDir@/micromamba</Argument>
+      <Argument>--no-rc</Argument><Argument>--no-env</Argument>
+      <Argument>--root-prefix=@TargetDir@/runtime</Argument>
+      <Argument>create</Argument><Argument>--yes</Argument>
+      <Argument>--prefix=@TargetDir@/runtime/env</Argument>
+      <Argument>--file=@TargetDir@/environment_PyQt6.yml</Argument>
+      <Argument>UNDOEXECUTE</Argument><Argument>/bin/rm</Argument>
+      <Argument>-rf</Argument><Argument>--</Argument><Argument>@TargetDir@/runtime</Argument>
+    </Operation>
+    <Operation name="CreateDesktopEntry">
+      <Argument>io.github.paleoipsl.PyAnalySeries.desktop</Argument>
+      <Argument>Type=Application
+Name=PyAnalySeries
+Exec="@TargetDir@/micromamba" --no-rc --no-env "--root-prefix=@TargetDir@/runtime" run "--prefix=@TargetDir@/runtime/env" python "@TargetDir@/PyAnalySeries.py" %f
+Icon=@TargetDir@/resources/PyAnalySeries_icon.svg
+Categories=Science;
+Terminal=false</Argument>
+    </Operation>
+  </Operations>
+</Package>

@@ -1,0 +1,102 @@
+name: Package app
+description: Stage the PyAnalySeries package for Qt Installer Framework.
+inputs:
+  checkout_dir:
+    description: Root of the repository checkout.
+    required: true
+  package_name:
+    description: Qt Installer Framework component identifier.
+    default: io.github.paleoipsl.PyAnalySeries
+  release_version:
+    description: Version for the installer filename and XML.
+    required: true
+  release_date:
+    description: Release date for the package metadata.
+    required: true
+outputs:
+  staging_root:
+    description: Directory containing config/config.xml and packages/.
+    value: ${{ steps.package.outputs.staging_root }}
+  package_dir:
+    description: Full path to the staged component directory.
+    value: ${{ steps.package.outputs.package_dir }}
+  installer_basename:
+    description: Installer filename without its platform extension.
+    value: ${{ steps.basename.outputs.installer_basename }}
+runs:
+  using: composite
+  steps:
+    - name: Define packaging directories
+      id: package
+      shell: bash
+      env:
+        CHECKOUT_DIR: ${{ inputs.checkout_dir }}
+        PACKAGE_NAME: ${{ inputs.package_name }}
+      run: |
+        STAGING_ROOT=$(mktemp -d "$RUNNER_TEMP/package.XXXXXX")
+
+        PACKAGE_DIR="$STAGING_ROOT/packages/$PACKAGE_NAME"
+        mkdir -p "$PACKAGE_DIR"
+
+        PLATFORM=$(printf '%s' "$RUNNER_OS" | tr '[:upper:]' '[:lower:]')
+        TEMPLATE_DIR="$CHECKOUT_DIR/installer/$PLATFORM"
+
+        {
+          echo "staging_root=$STAGING_ROOT"
+          echo "package_dir=$PACKAGE_DIR"
+          echo "template_dir=$TEMPLATE_DIR"
+        } >> "$GITHUB_OUTPUT"
+
+    - name: Render installer XML
+      uses: qetza/replacetokens-action@v2
+      with:
+        root: ${{ steps.package.outputs.template_dir }}
+        sources: |
+          config.xml => ${{ steps.package.outputs.staging_root }}/config/config.xml
+          package.xml => ${{ steps.package.outputs.package_dir }}/meta/package.xml
+        variables: >-
+          {
+            "RELEASE_VERSION": ${{ toJSON(inputs.release_version) }},
+            "RELEASE_DATE": ${{ toJSON(inputs.release_date) }}
+          }
+        if-no-files-found: error
+        missing-var-log: error
+        no-telemetry: 'true'
+
+    - uses: ./.github/actions/build/fetch/micromamba
+      id: micromamba
+
+    - name: Copy payload files
+      #
+      # !IMPORTANT!
+      #
+      # This step bundles the PyAnalySeries project license, which Qt IFW will
+      # show during installation as well as Micromamba license file as required
+      # in OSS practices.
+      #
+      shell: bash
+      working-directory: ${{ steps.package.outputs.package_dir }}
+      env:
+        CHECKOUT_DIR: ${{ inputs.checkout_dir }}
+        MICROMAMBA_DIR: ${{ steps.micromamba.outputs.micromamba_dir }}
+      run: |
+        SOURCES=(
+          "$CHECKOUT_DIR/PyAnalySeries.py"
+          "$CHECKOUT_DIR/resources"
+          "$CHECKOUT_DIR/environment_PyQt6.yml"
+          "$CHECKOUT_DIR/LICENSE"
+          "$MICROMAMBA_DIR/."
+        )
+        echo "Copying application files and Micromamba into $PWD/data"
+        mkdir -p data
+        cp -R "${SOURCES[@]}" data/
+        cp "$CHECKOUT_DIR/LICENSE" meta/
+
+    - name: Set installer basename
+      id: basename
+      shell: bash
+      env:
+        RELEASE_VERSION: ${{ inputs.release_version }}
+      run: |
+        TARGET=$(printf '%s-%s' "$RUNNER_OS" "$RUNNER_ARCH" | tr '[:upper:]' '[:lower:]')
+        echo "installer_basename=PyAnalySeries-$RELEASE_VERSION-$TARGET" >> "$GITHUB_OUTPUT"

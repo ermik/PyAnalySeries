@@ -1,0 +1,8 @@
+#!/bin/sh
+# This is a MacOS shell program which starts the Qt binary when user "opens"
+# the installed application on their computer by clicking the app icon.
+set -eu
+
+app_dir=$(cd "$(dirname "$0")/../Resources" && pwd)
+exec "$app_dir/micromamba" --no-rc --no-env "--root-prefix=$app_dir/runtime" \
+    run "--prefix=$app_dir/runtime/env" python -B "$app_dir/PyAnalySeries.py" "$@"

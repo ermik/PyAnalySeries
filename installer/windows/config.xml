@@ -1,0 +1,5 @@
+<Installer>
+  <Name>PyAnalySeries</Name>
+  <Version>#{RELEASE_VERSION}#</Version>
+  <TargetDir>@HomeDir@/AppData/Local/PyAnalySeries</TargetDir>
+</Installer>

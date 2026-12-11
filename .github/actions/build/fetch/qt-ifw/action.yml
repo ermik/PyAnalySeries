@@ -1,0 +1,122 @@
+name: Fetch Qt Installer Framework
+description: Cache and stage binarycreator and its matching installerbase.
+inputs:
+  version:
+    description: Qt Installer Framework archive version including the build suffix.
+    default: '4.11.1-0-202612021339'
+  series:
+    description: Qt Installer Framework repository series, such as 411 for 4.11.
+    default: '411'
+  cache_dir:
+    description: Absolute directory for the cached Qt installer tools.
+    default: ${{ runner.temp }}/qt-ifw
+outputs:
+  binarycreator:
+    description: Full path to the binarycreator executable.
+    value: ${{ steps.tools.outputs.binarycreator }}
+  notices_path:
+    description: Full path to the Qt Installer Framework license and source notices.
+    value: ${{ steps.tools.outputs.notices_path }}
+runs:
+  using: composite
+  steps:
+    - name: Select Qt Installer Framework archive
+      id: archive
+      shell: bash
+      env:
+        VERSION: ${{ inputs.version }}
+        SERIES: ${{ inputs.series }}
+      run: |
+        BASE_URL='https://download.qt.io/online/qtsdkrepository'
+
+        TARGET="$RUNNER_OS-$RUNNER_ARCH"
+        case "$TARGET" in
+          Linux-X64)
+            REPOSITORY_PLATFORM='linux_x64'
+            ARCHIVE_PLATFORM='linux-x64'
+            ;;
+          Linux-ARM64)
+            REPOSITORY_PLATFORM='linux_arm64'
+            ARCHIVE_PLATFORM='linux-arm64'
+            ;;
+          macOS-ARM64)
+            REPOSITORY_PLATFORM='mac_x64'
+            ARCHIVE_PLATFORM='mac-universal'
+            ;;
+          Windows-X64)
+            REPOSITORY_PLATFORM='windows_x86'
+            ARCHIVE_PLATFORM='win-x64'
+            ;;
+          *)
+            echo "No Qt Installer Framework archive for $TARGET" >&2
+            exit 1
+            ;;
+        esac
+        URL="$BASE_URL/$REPOSITORY_PLATFORM/ifw/tools_ifw_$SERIES/qt.tools.ifw.$SERIES/${VERSION}ifw-$ARCHIVE_PLATFORM.7z"
+        echo "url=$URL" >> "$GITHUB_OUTPUT"
+
+    - uses: actions/cache@v6
+      id: cache
+      with:
+        path: ${{ inputs.cache_dir }}
+        key: qt-ifw-tools-and-notices-v6-${{ runner.os }}-${{ runner.arch }}-${{ steps.archive.outputs.url }}
+
+    - name: Download and extract Qt installer tools
+      if: steps.cache.outputs.cache-hit != 'true'
+      shell: bash
+      env:
+        ARCHIVE_URL: ${{ steps.archive.outputs.url }}
+        CACHE_DIR: ${{ inputs.cache_dir }}
+        EXE_SUFFIX: ${{ runner.os == 'Windows' && '.exe' || '' }}
+      run: |
+        SCRATCH=$(mktemp -d)
+        trap 'rm -rf -- "$SCRATCH"' EXIT
+        cd "$SCRATCH" || exit 1
+        echo "Downloading Qt Installer Framework from $ARCHIVE_URL"
+        curl -fsSL "$ARCHIVE_URL" -o qt-ifw.7z
+        SEVEN_ZIP=$(command -v 7z || command -v 7zz)
+        "$SEVEN_ZIP" x qt-ifw.7z "bin/binarycreator$EXE_SUFFIX" "bin/installerbase$EXE_SUFFIX"
+        mkdir -p "$CACHE_DIR"
+        install -m 755 "bin/binarycreator$EXE_SUFFIX" "bin/installerbase$EXE_SUFFIX" "$CACHE_DIR/"
+
+    - name: Retrieve Qt GPL Licenses
+      #
+      # !IMPORTANT!
+      #
+      # This step extracts Qt IFW license files alongside the binary itself
+      # as is required by OSS practices. The bundler will then refer to them
+      # bundling step can then include them.
+      #
+      if: steps.cache.outputs.cache-hit != 'true'
+      shell: bash
+      env:
+        VERSION: ${{ inputs.version }}
+        CACHE_DIR: ${{ inputs.cache_dir }}
+      run: |
+        RELEASE_VERSION=${VERSION%%-*}
+        RAW_URL="https://raw.githubusercontent.com/qtproject/installer-framework/$RELEASE_VERSION"
+        NOTICES_FILE=$(mktemp)
+        trap 'rm -f -- "$NOTICES_FILE"' EXIT
+        {
+          printf '%s\n' 'Copyright (C) The Qt Company Ltd.' 'GPL-3.0-only WITH Qt-GPL-exception-1.0'
+          printf 'Corresponding source https://download.qt.io/archive/qt-installer-framework/%s/\n\n' "$RELEASE_VERSION"
+          curl -fsSL "$RAW_URL/LICENSES/GPL-3.0-only.txt"
+          printf '\n'
+          curl -fsSL "$RAW_URL/LICENSES/Qt-GPL-exception-1.0.txt"
+        } > "$NOTICES_FILE"
+        install -m 644 "$NOTICES_FILE" "$CACHE_DIR/QT-IFW-NOTICES.txt"
+
+    - name: Return binarycreator and notices paths
+      id: tools
+      shell: bash
+      env:
+        CACHE_DIR: ${{ inputs.cache_dir }}
+        EXE_SUFFIX: ${{ runner.os == 'Windows' && '.exe' || '' }}
+      run: |
+        test -x "$CACHE_DIR/binarycreator$EXE_SUFFIX"
+        test -f "$CACHE_DIR/installerbase$EXE_SUFFIX"
+        NOTICES_PATH="$CACHE_DIR/QT-IFW-NOTICES.txt"
+        {
+          echo "binarycreator=$CACHE_DIR/binarycreator$EXE_SUFFIX"
+          echo "notices_path=$NOTICES_PATH"
+        } >> "$GITHUB_OUTPUT"

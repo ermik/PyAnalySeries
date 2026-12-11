@@ -1,0 +1,108 @@
+name: Build macOS installer
+on:
+  workflow_call:
+    inputs:
+      runner:
+        description: macOS runner label.
+        type: string
+        default: macos-15
+      release_version:
+        description: Version to write to the installer manifests.
+        type: string
+        required: true
+      release_date:
+        description: Release date to write to the package manifest.
+        type: string
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ${{ inputs.runner }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          sparse-checkout: |
+            .github/actions/build
+            installer/macos
+            resources
+
+      - uses: ./.github/actions/build/package-app
+        id: payload
+        with:
+          checkout_dir: ${{ github.workspace }}
+          release_version: ${{ inputs.release_version }}
+          release_date: ${{ inputs.release_date }}
+
+      #
+      # Similar to Linux systems, macOS historically uses a `.dmg` disk image as
+      # an application delivery container (see the 'installer' step below).
+      #
+      # But it also requires its own application "install" container, which is a
+      # folder with a specific file structure and standard system files suffixed
+      # by '.app'.
+      #
+      - name: Reorganize and amend application bundle for macOS
+        shell: bash
+        working-directory: ${{ steps.payload.outputs.staging_root }}
+        env:
+          DATA_DIR: ${{ steps.payload.outputs.package_dir }}/data
+          MACOS_APP: PyAnalySeries.app
+        run: |
+          echo "Preparing $MACOS_APP in $DATA_DIR"
+          # Define the macOS application tree
+          mkdir -p "$MACOS_APP/Contents/MacOS"
+
+          # Relocate original bundle into macOS tree
+          mv "$DATA_DIR" "$MACOS_APP/Contents/Resources"
+
+          # Add required macOS files
+          cp "$GITHUB_WORKSPACE/installer/macos/Info.plist" "$MACOS_APP/Contents/"
+          cp "$GITHUB_WORKSPACE/installer/macos/PyAnalySeries" "$MACOS_APP/Contents/MacOS/"
+          cp "$GITHUB_WORKSPACE/resources/PyAnalySeries_icon.icns" "$MACOS_APP/Contents/Resources/"
+
+          # Move macOS app into the required IFW data directory
+          mkdir "$DATA_DIR"
+          mv "$MACOS_APP" "$DATA_DIR/"
+
+      - uses: ./.github/actions/build/create-binary
+        id: build
+        with:
+          staging_root: ${{ steps.payload.outputs.staging_root }}
+          package_dir: ${{ steps.payload.outputs.package_dir }}
+          installer_basename: ${{ steps.payload.outputs.installer_basename }}
+
+      - name: Sign and package installer
+        # In order for the application to be treated as safe by macOS system
+        # protections it usually gets distributed through macOS AppStore. This
+        # involves registering for Apple Developer program and provisioning keys
+        # which Apple will recognize as trusted.
+        #
+        # A more common approach, which predates the AppStore, is to go through
+        # common enterprise code signing and notarization procedures. This step
+        # does only the minimal `codesign` invocation and does not yet contain
+        # the full authentication procedure.
+        id: installer
+        shell: bash
+        env:
+          INSTALLER_PATH: ${{ steps.build.outputs.installer_path }}
+        run: |
+          OUTPUT_DIR="${INSTALLER_PATH%/*}"
+          INSTALLER_NAME="${INSTALLER_PATH##*/}"
+          ARTIFACT_NAME="${INSTALLER_NAME%.app}.dmg"
+          cd "$OUTPUT_DIR" || exit 1
+          echo "Ad-hoc signing $INSTALLER_NAME"
+          codesign --force --sign - "$INSTALLER_NAME"
+          mkdir disk-image
+          mv "$INSTALLER_NAME" disk-image/
+          echo "Creating disk image $ARTIFACT_NAME"
+          hdiutil create -volname PyAnalySeries -srcfolder disk-image -format UDZO "$ARTIFACT_NAME"
+          echo "path=$OUTPUT_DIR/$ARTIFACT_NAME" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/upload-artifact@v7
+        with:
+          path: ${{ steps.installer.outputs.path }}
+          if-no-files-found: error
+          archive: false

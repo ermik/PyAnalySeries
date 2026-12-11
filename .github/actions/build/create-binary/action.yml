@@ -1,0 +1,86 @@
+name: Create a binary with Qt Installer Framework
+description: |
+  This composite action contains generic steps converting a standard package
+  layout expected by Qt IFW into a user-runnable executable.
+inputs:
+  staging_root:
+    description: Directory containing config/config.xml and packages/.
+    required: true
+  package_dir:
+    description: Full path to the staged component directory.
+    required: true
+  installer_basename:
+    description: Desired installer filename without platform extension.
+    required: true
+outputs:
+  installer_path:
+    description: Full path to the native installer created by binarycreator.
+    value: ${{ steps.verify.outputs.installer_path }}
+runs:
+  using: composite
+  steps:
+    - uses: ./.github/actions/build/fetch/qt-ifw
+      id: fetch
+
+    - name: Define installer path
+      id: path
+      shell: bash
+      env:
+        INSTALLER_BASENAME: ${{ inputs.installer_basename }}
+        OUTPUT_DIR: ${{ runner.temp }}/build
+      run: |
+        # Each platform expects a different extension
+        case "$RUNNER_OS" in
+          Windows) INSTALLER_SUFFIX='.exe' ;;
+          macOS) INSTALLER_SUFFIX='.app' ;;
+          *) INSTALLER_SUFFIX='.run' ;;
+        esac
+
+        mkdir -p "$OUTPUT_DIR"
+        INSTALLER_PATH="$OUTPUT_DIR/$INSTALLER_BASENAME$INSTALLER_SUFFIX"
+        echo "installer_path=$INSTALLER_PATH" >> "$GITHUB_OUTPUT"
+
+    - name: Add Qt IFW notices to the payload
+      shell: bash
+      working-directory: ${{ inputs.package_dir }}
+      env:
+        QT_IFW_NOTICES: ${{ steps.fetch.outputs.notices_path }}
+      run: |
+        cp "$QT_IFW_NOTICES" data/
+
+    - name: Run Qt IFW 'binarycreator' bundler
+      #
+      # You may notice this step hard-codes paths for `config` and `package`
+      # directories - this is a conscious design choice. The directory tree
+      # is built before this composite step runs and the expectation is set:
+      # the party responsible for packging *must* organize the source files
+      # according to a standard outlined in Qt Installer Framework documentation:
+      #
+      # https://doc.qt.io/qtinstallerframework/ifw-tutorial.html#creating-a-package-directory
+      #
+      shell: bash
+      working-directory: ${{ inputs.staging_root }}
+      env:
+        BINARYCREATOR: ${{ steps.fetch.outputs.binarycreator }}
+        INSTALLER_PATH: ${{ steps.path.outputs.installer_path }}
+      run: |
+        echo "Building installer at $INSTALLER_PATH"
+        "$BINARYCREATOR" --offline-only \
+          --config config/config.xml \
+          --packages packages \
+          "$INSTALLER_PATH"
+
+    - name: Verify installer output
+      # This is a small convenience to make system fail earlier in
+      # case `binarycreator` call produces something weird...
+      id: verify
+      shell: bash
+      env:
+        INSTALLER_PATH: ${{ steps.path.outputs.installer_path }}
+      run: |
+        if [[ "$INSTALLER_PATH" == *.app ]]; then
+          test -d "$INSTALLER_PATH"
+        else
+          test -f "$INSTALLER_PATH"
+        fi
+        echo "installer_path=$INSTALLER_PATH" >> "$GITHUB_OUTPUT"

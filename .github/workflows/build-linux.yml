@@ -1,0 +1,74 @@
+name: Build Linux installer
+on:
+  workflow_call:
+    inputs:
+      runner:
+        description: Linux runner label.
+        type: string
+        default: ubuntu-24.04
+      release_version:
+        description: Version to write to the installer manifests.
+        type: string
+        required: true
+      release_date:
+        description: Release date to write to the package manifest.
+        type: string
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ${{ inputs.runner }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          sparse-checkout: |
+            .github/actions/build
+            installer/linux
+            resources
+
+      - name: Install Linux build dependencies
+        # Unlike other platforms base linux distributions are a blank slate
+        shell: bash
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends 7zip libqt6gui6t64
+
+      - uses: ./.github/actions/build/package-app
+        id: payload
+        with:
+          checkout_dir: ${{ github.workspace }}
+          release_version: ${{ inputs.release_version }}
+          release_date: ${{ inputs.release_date }}
+
+      - uses: ./.github/actions/build/create-binary
+        id: build
+        with:
+          staging_root: ${{ steps.payload.outputs.staging_root }}
+          package_dir: ${{ steps.payload.outputs.package_dir }}
+          installer_basename: ${{ steps.payload.outputs.installer_basename }}
+
+      - name: Archive installer
+        # This is an extra step for Linux platforms, which use archival bundle
+        # as a container for managing system applications.
+        id: installer
+        shell: bash
+        env:
+          INSTALLER_PATH: ${{ steps.build.outputs.installer_path }}
+        run: |
+          OUTPUT_DIR="${INSTALLER_PATH%/*}"
+          INSTALLER_NAME="${INSTALLER_PATH##*/}"
+          ARTIFACT_NAME="${INSTALLER_NAME%.run}.tar.gz"
+
+          echo "Archiving $INSTALLER_NAME as $ARTIFACT_NAME"
+
+          tar -czf "$OUTPUT_DIR/$ARTIFACT_NAME" -C "$OUTPUT_DIR" "$INSTALLER_NAME"
+          echo "path=$OUTPUT_DIR/$ARTIFACT_NAME" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/upload-artifact@v7
+        with:
+          path: ${{ steps.installer.outputs.path }}
+          if-no-files-found: error
+          archive: false

@@ -1,0 +1,28 @@
+<Package>
+  <DisplayName>PyAnalySeries</DisplayName>
+  <Description>Installs PyAnalySeries and downloads its private Python environment.</Description>
+  <Version>#{RELEASE_VERSION}#</Version>
+  <ReleaseDate>#{RELEASE_DATE}#</ReleaseDate>
+  <ForcedInstallation>true</ForcedInstallation>
+  <Licenses><License name="CeCILL v2.1" file="LICENSE"/></Licenses>
+  <Operations>
+    <Operation name="Execute">
+      <Argument>@TargetDir@/micromamba.exe</Argument>
+      <Argument>--no-rc</Argument><Argument>--no-env</Argument>
+      <Argument>--root-prefix=@TargetDir@/runtime</Argument>
+      <Argument>create</Argument><Argument>--yes</Argument>
+      <Argument>--prefix=@TargetDir@/runtime/env</Argument>
+      <Argument>--file=@TargetDir@/environment_PyQt6.yml</Argument>
+      <Argument>UNDOEXECUTE</Argument><Argument>powershell.exe</Argument>
+      <Argument>-NoProfile</Argument><Argument>-NonInteractive</Argument><Argument>-Command</Argument>
+      <Argument>if (Test-Path -LiteralPath 'runtime') { Remove-Item -LiteralPath 'runtime' -Recurse -Force -ErrorAction Stop }</Argument>
+      <Argument>workingdirectory=@TargetDir@</Argument>
+    </Operation>
+    <Operation name="CreateShortcut">
+      <Argument>@TargetDir@/micromamba.exe</Argument>
+      <Argument>@UserStartMenuProgramsPath@/PyAnalySeries.lnk</Argument>
+      <Argument>--no-rc --no-env "--root-prefix=@TargetDir@/runtime" run "--prefix=@TargetDir@/runtime/env" pythonw.exe -B "@TargetDir@/PyAnalySeries.py"</Argument>
+      <Argument>workingDirectory=@HomeDir@</Argument>
+    </Operation>
+  </Operations>
+</Package>

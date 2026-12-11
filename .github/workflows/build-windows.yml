@@ -1,0 +1,50 @@
+name: Build Windows installer
+on:
+  workflow_call:
+    inputs:
+      runner:
+        description: Windows runner label.
+        type: string
+        default: windows-2025
+      release_version:
+        description: Version to write to the installer manifests.
+        type: string
+        required: true
+      release_date:
+        description: Release date to write to the package manifest.
+        type: string
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ${{ inputs.runner }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          sparse-checkout: |
+            .github/actions/build
+            installer/windows
+            resources
+
+      - uses: ./.github/actions/build/package-app
+        id: payload
+        with:
+          checkout_dir: ${{ github.workspace }}
+          release_version: ${{ inputs.release_version }}
+          release_date: ${{ inputs.release_date }}
+
+      - uses: ./.github/actions/build/create-binary
+        id: build
+        with:
+          staging_root: ${{ steps.payload.outputs.staging_root }}
+          package_dir: ${{ steps.payload.outputs.package_dir }}
+          installer_basename: ${{ steps.payload.outputs.installer_basename }}
+
+      - uses: actions/upload-artifact@v7
+        with:
+          path: ${{ steps.build.outputs.installer_path }}
+          if-no-files-found: error
+          archive: false

@@ -387,6 +387,8 @@ class interactivePlot:
             act_ylinear = QAction("Y axis → linear", context_menu)
             act_ylog1 = QAction("Y axis → log (10ⁿ)", context_menu)
             act_ylog2 = QAction("Y axis → log (1-2-5)", context_menu)
+            act_reset_x = QAction("Back to X axis settings", context_menu)
+            act_reset_y = QAction("Back to Y axis settings", context_menu)
             if not valid_for_xlog:
                 act_xlog1.setEnabled(False)
                 act_xlog2.setEnabled(False)
@@ -396,7 +398,7 @@ class interactivePlot:
 
             if isinstance(artist, XAxis):
                 if self.allow_back_x_axis_settings:
-                    context_menu.addAction("Back to X axis settings")
+                    context_menu.addAction(act_reset_x)
                     context_menu.addSeparator()
                 context_menu.addAction("X axis → autoscale local")
                 context_menu.addAction("X axis → autoscale global")
@@ -408,7 +410,7 @@ class interactivePlot:
                 context_menu.addAction(act_xlog2)
             elif isinstance(artist, YAxis):
                 if self.allow_back_y_axis_settings:
-                    context_menu.addAction("Back to Y axis settings")
+                    context_menu.addAction(act_reset_y)
                     context_menu.addSeparator()
                 context_menu.addAction("Y axis → autoscale local")
                 context_menu.addAction("Y axis → autoscale global")
@@ -437,7 +439,7 @@ class interactivePlot:
                 self.fig.canvas.callbacks.process('key_release_event', ev)
                 return
 
-            if action.text() == "Back to X axis settings":
+            if action is act_reset_x:
                 if ax.axis_settings:
                     self.apply_axis_settings(ax, ax.axis_settings, apply_y=False)
             elif action.text() == "X axis → autoscale local":
@@ -464,7 +466,7 @@ class interactivePlot:
                 ev = KeyEvent('key_press_event', self.fig.canvas, 'A', event.x, event.y)
                 self.fig.canvas.callbacks.process('key_press_event', ev)
 
-            elif action.text() == "Back to Y axis settings":
+            elif action is act_reset_y:
                 if ax.axis_settings:
                     self.apply_axis_settings(ax, ax.axis_settings, apply_x=False)
             elif action.text() == "Y axis → autoscale local":

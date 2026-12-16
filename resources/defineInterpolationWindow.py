@@ -612,6 +612,8 @@ class defineInterpolationWindow(QWidget):
 
         axis_settings = self.series2Dict.get("AxisSettings")
         self.interactive_plot.apply_axis_settings(self.axs[1], axis_settings)
+        # also apply settings to the interpolation twin
+        self.axsInterp.axis_settings = axis_settings or {"yaxis": {}}
 
         #----------------------------------------------------
         self.interactive_plot.fig.canvas.mpl_connect('key_press_event', self.on_key_press)
